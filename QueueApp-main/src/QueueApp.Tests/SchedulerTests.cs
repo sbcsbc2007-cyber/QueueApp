@@ -1,0 +1,108 @@
+namespace QueueApp.Tests;
+
+public class SchedulerTests
+{
+    [Fact]
+    public void Book_FreeSlot_IsBooked()
+    {
+        var scheduler = new Scheduler();
+        var result = scheduler.Book(8, 1, 3, 8 * 60);
+        Assert.Equal(BookingResult.Booked, result);
+    }
+
+    [Fact]
+    public void Book_AfterClosing_IsInvalid()
+    {
+        var scheduler = new Scheduler();
+        var result = scheduler.Book(8, 1, 3, 16 * 60);
+        Assert.Equal(BookingResult.InvalidSlot, result);
+    }
+
+    [Fact]
+    public void Book_TakenSlot_JoinsWaitingList()
+    {
+        var scheduler = new Scheduler();
+        var result = scheduler.Book(8, 1, 2, 9 * 60);
+        Assert.Equal(BookingResult.AddedToWaitingList, result);
+    }
+
+    [Fact]
+    public void Book_AppointmentLaterToday_CountsTowardLimit()
+    {
+        var scheduler = new Scheduler();
+        scheduler.Book(8, 1, 1, 14 * 60);
+        scheduler.Book(8, 2, 2, 8 * 60);
+        var result = scheduler.Book(8, 1, 3, 8 * 60);
+        Assert.Equal(BookingResult.LimitReached, result);
+    }
+
+    [Fact]
+    public void Cancel_WithWaitingList_GivesSlotToFirstInLine()
+    {
+        var scheduler = new Scheduler();
+        scheduler.Book(8, 1, 2, 9 * 60);
+        var fee = scheduler.Cancel(1, 2, 9 * 60);
+        Assert.Equal(0, fee);
+        Assert.Equal(8, scheduler.GetCalendar().FindAt(1, 2, 9 * 60).GetClientId());
+    }
+
+    [Fact]
+    public void Cancel_NoAppointment_ReturnsMinusOne()
+    {
+        var scheduler = new Scheduler();
+        var fee = scheduler.Cancel(2, 4, 8 * 60);
+        Assert.Equal(-1, fee);
+    }
+    [Fact]
+    public void GetTimeText_ShowsHoursAndMinutes()
+    {
+        Appointment appointment = new Appointment(1, 1, 2, 545);
+        string result = appointment.GetTimeText();
+        Assert.Equal("09:05", result);
+    }
+    public class CancellationPolicyTests
+    {
+        [Theory]
+        [InlineData(2000, 0)]
+        [InlineData(1440, 0)]
+        [InlineData(1439, 30)]
+        [InlineData(60, 30)]
+        [InlineData(0, -1)]
+        public void CalculateFee_ReturnsCorrectFee(int minutesBefore, int expected)
+        {
+            CancellationPolicy policy = new CancellationPolicy();
+            int actual = policy.CalculateFee(minutesBefore);
+            Assert.Equal(expected, actual);
+        }
+    }
+    [Fact]
+    public void Book_PastAppointmentToday_DoesNotCountTowardLimit()
+    {
+        Calendar calendar = new Calendar(10);
+
+        calendar.Add(new Appointment(8, 1, 1, 540));
+        calendar.Add(new Appointment(8, 1, 1, 780));
+        calendar.Add(new Appointment(8, 1, 2, 600));
+        calendar.Add(new Appointment(9, 1, 2, 700));
+
+        Assert.Equal(2, calendar.CountFutureForClient(8, 1, 720));
+    }
+    [Fact]
+    public void Cancel_FullWaitingList_GivesSlotToFirstInLine()
+    {
+        var scheduler = new Scheduler();
+        var appointment = scheduler.GetCalendar().FindAt(1, 2, 9 * 60);
+        for (int i = 1; i <= WaitingList.Capacity; i++)
+            appointment.GetWaitingList().Add(i);
+        var fee = scheduler.Cancel(1, 2, 9 * 60);
+        Assert.Equal(0, fee);
+        Assert.Equal(1, appointment.GetClientId());
+    }
+    [Fact]
+    public void Book_OtherClerkFreeAtSameTime_IsBooked()
+    {
+        var scheduler = new Scheduler();
+        var result = scheduler.Book(8, 2, 2, 9 * 60);
+        Assert.Equal(BookingResult.Booked, result);
+    }
+}
